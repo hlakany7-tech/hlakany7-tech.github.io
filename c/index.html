@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Check a report · Sliceview</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="/icon-512.png">
+<style>
+:root{--bg:#090d0f;--card:#11181c;--line:#1f2a30;--fg:#e3eaed;--mut:#8d9ca4;--ok:#7fe0a8;--okbg:#173326;--warn:#f0b860;--warnbg:#3a2d14;--bad:#ff8f8f;--badbg:#3a1717;--acc:#7cc4ff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:520px;margin:0 auto;padding:28px max(16px,env(safe-area-inset-left)) 40px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:18px;margin-bottom:22px}.brand img{width:30px;height:30px;border-radius:8px}
+.banner{border-radius:14px;padding:16px 18px;border:1px solid}.banner b{font-size:21px;display:block}.banner span{font-size:14px;color:#b9c6ce}
+.ok{background:var(--okbg);border-color:#2c6b4a}.ok b{color:var(--ok)}.warn{background:var(--warnbg);border-color:#7a5a1e}.warn b{color:var(--warn)}.bad{background:var(--badbg);border-color:#7a2d2d}.bad b{color:var(--bad)}
+.row{padding:10px 0;border-bottom:1px solid var(--line)}.row small{display:block;color:var(--mut);font-size:12.5px}.row div{font-weight:600}
+p.note{color:#b9c6ce;font-size:14px}a.btn{display:flex;align-items:center;justify-content:center;min-height:50px;border-radius:12px;background:var(--acc);color:#07131c;font-weight:600;text-decoration:none;margin-top:22px}
+footer{color:var(--mut);font-size:12.5px;margin-top:26px}
+</style></head><body><main>
+<div class="brand"><img src="/icon-512.png" alt="">Sliceview</div>
+<div id="out"><div class="banner warn"><b>Checking…</b><span>One moment.</span></div></div>
+<a class="btn" href="/">Get Sliceview, free</a>
+<footer>Everything here is checked on this phone: the code is never sent anywhere. Sliceview is not for primary diagnosis.</footer>
+</main>
+<script>
+(function(){
+const out=document.getElementById('out');
+function esc(t){return String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+function show(cls,head,sub,rows,note){let h='<div class="banner '+cls+'"><b>'+esc(head)+'</b><span>'+esc(sub)+'</span></div>';
+  for(const [k,v] of rows||[]) if(v) h+='<div class="row"><small>'+esc(k)+'</small><div>'+esc(v)+'</div></div>';
+  if(note) h+='<p class="note">'+esc(note)+'</p>'; out.innerHTML=h;}
+function unb64(s){s=s.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u;}
+const P=BigInt('0xFFFFFFFF00000001000000000000000000000000FFFFFFFFFFFFFFFFFFFFFFFF'),B=BigInt('0x5AC635D8AA3A93E7B3EBBD55769886BC651D06B0CC53B0F63BCE3C3E27D2604B');
+function pw(b,e,m){let r=1n;b%=m;while(e>0n){if(e&1n)r=r*b%m;b=b*b%m;e>>=1n;}return r;}
+function hex(u){return Array.from(u,x=>x.toString(16).padStart(2,'0')).join('');}
+function big(u){return BigInt('0x'+hex(u));}
+function bytes32(n){const h=n.toString(16).padStart(64,'0'),u=new Uint8Array(32);for(let i=0;i<32;i++)u[i]=parseInt(h.substr(i*2,2),16);return u;}
+function decompress(c){const x=big(c.slice(1,33));let y=pw(((x*x*x-3n*x+B)%P+P)%P,(P+1n)/4n,P);if((y&1n)!==(c[0]===3?1n:0n))y=P-y;const u=new Uint8Array(65);u[0]=4;u.set(bytes32(x),1);u.set(bytes32(y),33);return u;}
+function people(s){if(!/^[WFRD]:/.test(s))return s;return s.split('|').filter(p=>p.length>1).map(p=>({W:'written by ',R:'reviewed by ',F:'finalised by ',D:'discussed with '}[p[0]]||'')+p.slice(2).trim()).join(' · ').replace(/^./,c=>c.toUpperCase());}
+async function run(){
+  const t=location.hash.slice(1);
+  if(!t){show('warn','No code','Scan the code at the top right of a Sliceview report.');return;}
+  let d;try{d=unb64(t);}catch(e){d=null}
+  if(!d||d.length<107||d[0]!==2){show('bad','Not a Sliceview code','This code was damaged, changed or made up, or comes from a newer Sliceview.');return;}
+  const pk=d.slice(1,34),sig=d.slice(34,98),fp=d.slice(98,106),body=d.slice(106);
+  const f=new TextDecoder().decode(body).split('\u001F');
+  let ok=false;
+  try{const key=await crypto.subtle.importKey('raw',decompress(pk),{name:'ECDSA',namedCurve:'P-256'},false,['verify']);
+      const data=new Uint8Array(1+33+8+body.length);data[0]=2;data.set(pk,1);data.set(fp,34);data.set(body,42);
+      ok=f.length>=5&&await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},key,sig,data);}catch(e){ok=false}
+  if(!ok){show('bad','✗ Not genuine','The signature does not match: this code was changed or made up.');return;}
+  const fin=f[0]==='F',dept=f[1],id=f[2],exam=f[3],ppl=people(f[4]);
+  const m=/^(\d{2})(\d{2})(\d{2})-(\d{2})(\d{2})/.exec(id),when=m?('20'+m[1]+'-'+m[2]+'-'+m[3]+' '+m[4]+':'+m[5]):'';
+  const pre=[0x30,0x59,0x30,0x13,0x06,0x07,0x2a,0x86,0x48,0xce,0x3d,0x02,0x01,0x06,0x08,0x2a,0x86,0x48,0xce,0x3d,0x03,0x01,0x07,0x03,0x42,0x00],spki=new Uint8Array(91);spki.set(pre,0);spki.set(decompress(pk),26);
+  const h=await crypto.subtle.digest('SHA-256',spki),k=hex(new Uint8Array(h)).toUpperCase(),kf=k.slice(0,4)+'-'+k.slice(4,8)+'-'+k.slice(8,12)+'-'+k.slice(12,16);
+  show(fin?'ok':'warn',fin?'✓ Genuine signature':'✓ Genuine, but PRELIMINARY',dept+(when?', '+when.slice(0,10):''),
+    [['Report',exam],[fin?'Finalised':'Written',when],['People',ppl],['Signed by',dept],['Report number',id]],
+    'The department’s key signed this report'+(fin?'':' (not yet verified by a senior)')+'. Patient details are not in the code: check them on the paper. If in doubt, ask the department to confirm their key: '+kf+'.');
+}
+run();
+})();
+</script></body></html>
