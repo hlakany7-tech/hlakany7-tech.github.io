@@ -16,9 +16,9 @@ footer{color:var(--mut);font-size:12.5px;margin-top:26px}
 </style></head><body><main>
 <div class="brand"><img src="/icon-512.png" alt="">Sliceview</div>
 <div id="out"><div class="banner warn"><b>Checking…</b><span>One moment.</span></div></div>
-<p class="note" style="margin-top:26px"><b style="color:#e3eaed">Got a CD or images from your scan?</b><br>Open them on your phone or computer with Sliceview, free.</p>
+<div id="cta"><p class="note" style="margin-top:26px"><b style="color:#e3eaed">Got a CD or images from your scan?</b><br>Open them on your phone or computer with Sliceview, free.</p>
 <a class="btn" href="/" style="margin-top:12px">Get Sliceview</a>
-<p class="note" style="font-size:13px">For doctors: a full DICOM viewer with MPR and 3D, free.</p>
+<p class="note" style="font-size:13px">For doctors: a full DICOM viewer with MPR and 3D, free.</p></div>
 <footer>Everything here is checked on this phone: the code is never sent anywhere. Sliceview is not for primary diagnosis.</footer>
 </main>
 <script>
@@ -37,7 +37,8 @@ function bytes32(n){const h=n.toString(16).padStart(64,'0'),u=new Uint8Array(32)
 function decompress(c){const x=big(c.slice(1,33));let y=pw(((x*x*x-3n*x+B)%P+P)%P,(P+1n)/4n,P);if((y&1n)!==(c[0]===3?1n:0n))y=P-y;const u=new Uint8Array(65);u[0]=4;u.set(bytes32(x),1);u.set(bytes32(y),33);return u;}
 function people(s){if(!/^[WFRD]:/.test(s))return s;return s.split('|').filter(p=>p.length>1).map(p=>({W:'written by ',R:'reviewed by ',F:'finalised by ',D:'discussed with '}[p[0]]||'')+p.slice(2).trim()).join(' · ').replace(/^./,c=>c.toUpperCase());}
 async function run(){
-  const t=location.hash.slice(1);
+  const hh=location.hash.slice(1),w=hh.indexOf('~'),t=w<0?hh:hh.slice(0,w);
+  if(w>=0) copy(hh.slice(w));
   if(!t){show('warn','No code','Scan the code at the top right of a Sliceview report.');return;}
   let d;try{d=unb64(t);}catch(e){d=null}
   if(!d||d.length<107||d[0]!==2){show('bad','Not a Sliceview code','This code was damaged, changed or made up, or comes from a newer Sliceview.');return;}
@@ -56,6 +57,12 @@ async function run(){
     [['Report',exam],[fin?'Finalised':'Written',when],['People',ppl],['Signed by',dept],['Report number',id]],
     'The department’s key signed this report'+(fin?'':' (not yet verified by a senior)')+'. Patient details are not in the code: check them on the paper. If in doubt, ask the department to confirm their key: '+kf+'.');
 }
+/* the patient's scan, in the same code (after its ~): open it in the app */
+function copy(c){const f=c.split('*');if(f.length<5||f[0]!=='~S1')return;const PLAY='',APPLE='';const u=f[4]||'',until=u.length==6?u.slice(4,6)+'/'+u.slice(2,4)+'/20'+u.slice(0,2):'',gone=u.length==6&&new Date(2000+ +u.slice(0,2),+u.slice(2,4)-1,+u.slice(4,6)+1)<new Date();
+  const b=(x,href,pri)=>'<a class="btn" style="'+(pri?'':'background:#000;color:#fff;border:1px solid #3a4248;')+(href?'':'opacity:.45;pointer-events:none;')+'margin-top:10px" href="'+(href||'#')+'">'+x+'</a>';
+  document.getElementById('cta').innerHTML=gone?'<p class="note" style="margin-top:26px"><b style="color:#e3eaed">Your scan is no longer online</b><br>It was kept for a month, until '+esc(until)+'. Ask the radiology department for a copy.</p>':
+   '<p class="note" style="margin-top:26px"><b style="color:#e3eaed">Your scan is ready</b><br>See your images in the free Sliceview app, until '+esc(until)+'.</p>'+b('Open in Sliceview','sliceview://scan#'+c,true)+b(PLAY?'Get it on Google Play':'Google Play: coming soon',PLAY)+b(APPLE?'Download on the App Store':'App Store: coming soon',APPLE)+
+   '<p class="note" style="font-size:13px">After installing, come back to this page and tap Open in Sliceview, or scan the code on your report again.</p>';}
 run();
 })();
 </script></body></html>
